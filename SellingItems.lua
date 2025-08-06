@@ -1,70 +1,48 @@
-function getPriceItemForSelling(name)
-	for k, v in pairs(Config.SellItems) do
-		for s, x in pairs(v.items) do
-			if x.name == name then
-				return x.price, v.blip.account
-			end
-		end
-	end
-	return false
-end
+if not Config.UseTarget then
+    local nearby = false
+    CreateThread(function()
+        while true do
+            local sleep = 1000
+            if nearby then
+                DrawText3D(Config.SellItems[nearby].coords.x, Config.SellItems[nearby].coords.y, Config.SellItems[nearby].coords.z, Lang('INVENTORY_TEXT_SELLING'), 'selling', 'E')
+                sleep = 1
+                if IsControlJustPressed(0, 38) then
+                    local PawnshopItems = {}
+                    PawnshopItems.label = nearby
+                    PawnshopItems.items = Config.SellItems[nearby].items
+                    PawnshopItems.slots = #Config.SellItems[nearby].items
+                    TriggerServerEvent(Config.InventoryPrefix .. ':server:OpenInventory', 'selling', 'itemselling_' .. nearby, PawnshopItems)
+                end
+            end
+            Wait(sleep)
+        end
+    end)
 
-RegisterNetEvent(Config.InventoryPrefix .. ':server:RemoveItem', function(itemName, count)
-	local src = source
-	RemoveItem(src, itemName, count)
-end)
+    CreateThread(function()
+        for k, v in pairs(Config.SellItems) do
+            if v.blip and v.blip.active then
+                local ff = v.blip
+                local blip = AddBlipForCoord(v.coords)
+                SetBlipSprite(blip, ff.sprite)
+                SetBlipColour(blip, ff.color)
+                SetBlipScale(blip, ff.scale)
+                BeginTextCommandSetBlipName('STRING')
+                AddTextComponentString(ff.name)
+                EndTextCommandSetBlipName(blip)
+                SetBlipAsShortRange(blip, true)
+            end
+        end
+    end)
 
-function SetupSellingItems(shop, shopItems)
-	local items = {}
-	if shopItems ~= nil and next(shopItems) ~= nil then
-		for k, item in pairs(shopItems) do
-			local itemInfo = ItemInfo(item)
-			if not itemInfo then return Error('There is an item that does not exist in this selling store!') end
-			itemInfo.price = item.price
-			items[item.slot] = itemInfo
-		end
-	end
-	return items
-end
-
----@param src number
----@param fromInventory string
----@param fromSlot number
----@param fromAmount number
----@param toInventory string
----@param toSlot number
----@return boolean
-function SellItemToSelling(src, fromInventory, fromSlot, fromAmount, toInventory, toSlot)
-	if fromInventory ~= 'player' and fromInventory ~= 'hotbar' then
-		Debug('You can not sell items from this inventory', fromInventory)
-		return false
-	end
-	local fromItemData = GetItemBySlot(src, fromSlot)
-	fromAmount = tonumber(fromAmount) and tonumber(fromAmount) or fromItemData.amount
-	if fromAmount == 0 then
-		Notification(src, Lang('INVENTORY_NOTIFICATION_SELLING_AMOUNT'), 'error')
-		return false
-	end
-	if not fromItemData or fromItemData.amount < fromAmount then
-		Debug('You do not have this item or not enough amount', fromItemData, fromAmount)
-		Notification(src, Lang('INVENTORY_NOTIFICATION_SELLING_BAD_ITEM'), 'error')
-		return false
-	end
-	local sell_id = SplitStr(toInventory, '-')[2]
-	local toItemData = SellItems[sell_id].items[toSlot]
-	if not toItemData or toItemData.name ~= fromItemData.name then
-		Debug('You can not sell this item to this slot', toItemData, fromItemData)
-		Notification(src, Lang('INVENTORY_NOTIFICATION_SELLING_BAD_ITEM'), 'error')
-		return false
-	end
-	RemoveItem(src, fromItemData.name, fromAmount, fromSlot)
-	local price, account = getPriceItemForSelling(fromItemData.name)
-	if not price then
-		return false
-	end
-	AddAccountMoney(src, account, price * fromAmount)
-	Notification(src, price * fromAmount .. ' ' .. Lang('INVENTORY_NOTIFICATION_SELLING_SUCCESS'), 'success')
-	SendWebhook(Webhooks.sell, 'Item Sale', 7393279, '**' .. GetPlayerName(src) .. '(id: ' .. src .. ') sold an item!**\n**Name:** ' .. fromItemData.name .. '\n**Price:** ' .. price * fromAmount .. '\n**Amount:** ' .. fromAmount)
-	Debug('Player is selling an item', src, fromItemData.name, fromAmount, price)
-	return true
+    CreateThread(function()
+        while true do
+            local playercoords = GetEntityCoords(PlayerPedId())
+            local finded = false
+            for k, v in pairs(Config.SellItems) do
+                if #(playercoords - v.coords) <= 2 then finded = k end
+            end
+            nearby = finded
+            Wait(700)
+        end
+    end)
 end
